@@ -2,7 +2,8 @@ name: Atualizar contagem
 
 on:
   schedule:
-    - cron: "5 3 * * *"   # todo dia às 00:05 (horário de Brasília)
+    - cron: "5 3 * * *"   # 00:05 (horário de Brasília)
+    - cron: "5 9 * * *"   # 06:05 (segunda tentativa do dia)
   workflow_dispatch:       # botão "Run workflow" para rodar na hora
 
 permissions:
@@ -21,7 +22,9 @@ jobs:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
+        with:
+          ref: main
 
       - name: Escolher a imagem do dia
         run: |
@@ -34,11 +37,22 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add docs/contagem.png
           git diff --cached --quiet || git commit -m "Contagem $(date -u -d '-3 hours' +%Y-%m-%d)"
-          git push
+          git pull --rebase origin main
+          git push origin HEAD:main
 
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: docs
+
       - id: deploy
-        uses: actions/deploy-pages@v4
+        continue-on-error: true
+        uses: actions/deploy-pages@v5
+
+      - name: Esperar antes de tentar de novo
+        if: steps.deploy.outcome == 'failure'
+        run: sleep 60
+
+      - id: deploy2
+        if: steps.deploy.outcome == 'failure'
+        uses: actions/deploy-pages@v5
